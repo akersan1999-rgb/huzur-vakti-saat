@@ -21,7 +21,7 @@ jobs:
       - name: Flutter pub get
         run: flutter pub get
       - name: Wear OS Release APK Derle
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm,android-arm64
       - name: Saat APK Yukle
         uses: actions/upload-artifact@v4
         with:
