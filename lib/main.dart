@@ -198,6 +198,7 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
   }
 
   Future<void> _yukle() async {
+    try {
     final prefs = await SharedPreferences.getInstance();
     final bugun = DateFormat('yyyy-MM-dd').format(DateTime.now());
     final savedName = prefs.getString('wear_sehir_adi');
@@ -217,6 +218,7 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
           ..addAll(prefs.getStringList('wear_namaz_$bugun') ?? []);
       });
     }
+    } catch (_) {}
   }
 
   Future<void> _kaydet() async {

@@ -1,7 +1,7 @@
 name: huzur_vakti_saat
 description: "Huzur Vakti - Samsung Galaxy Watch (Wear OS) Uygulaması (Geliştirici: Aspar)"
 publish_to: 'none'
-version: 4.0.0+3
+version: 4.1.0+4
 
 environment:
   sdk: ^3.5.0
