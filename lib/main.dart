@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_compass/flutter_compass.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,7 +23,7 @@ class HuzurVaktiSaatApp extends StatelessWidget {
       title: 'Huzur Vakti Saat',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF040D0B),
+        scaffoldBackgroundColor: const Color(0xFF000000),
         colorScheme: const ColorScheme.dark(
           primary: Color(0xFF5EEAD4),
           secondary: Color(0xFFF0C75E),
@@ -48,25 +50,90 @@ class SaatAnaEkrani extends StatefulWidget {
 }
 
 class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
+  // 81 İl + Bandırma (alfabetik ve Bandırma başa sabit)
   static const _sehirler = [
     _Sehir('Bandırma', 40.3522, 27.9767),
-    _Sehir('İstanbul', 41.0082, 28.9784),
-    _Sehir('Ankara', 39.9334, 32.8597),
-    _Sehir('İzmir', 38.4237, 27.1428),
-    _Sehir('Bursa', 40.1885, 29.0610),
-    _Sehir('Balıkesir', 39.6484, 27.8826),
-    _Sehir('Konya', 37.8746, 32.4932),
-    _Sehir('Antalya', 36.8969, 30.7133),
     _Sehir('Adana', 37.0000, 35.3213),
-    _Sehir('Gaziantep', 37.0662, 37.3833),
-    _Sehir('Trabzon', 41.0027, 39.7168),
+    _Sehir('Adıyaman', 37.7648, 38.2786),
+    _Sehir('Afyonkarahisar', 38.7507, 30.5567),
+    _Sehir('Ağrı', 39.7191, 43.0503),
+    _Sehir('Aksaray', 38.3687, 34.0370),
+    _Sehir('Amasya', 40.6499, 35.8353),
+    _Sehir('Ankara', 39.9334, 32.8597),
+    _Sehir('Antalya', 36.8969, 30.7133),
+    _Sehir('Ardahan', 41.1105, 42.7022),
+    _Sehir('Artvin', 41.1828, 41.8183),
+    _Sehir('Aydın', 37.8560, 27.8416),
+    _Sehir('Balıkesir', 39.6484, 27.8826),
+    _Sehir('Bartın', 41.6344, 32.3375),
+    _Sehir('Batman', 37.8812, 41.1351),
+    _Sehir('Bayburt', 40.2552, 40.2249),
+    _Sehir('Bilecik', 40.1451, 29.9799),
+    _Sehir('Bingöl', 38.8855, 40.4966),
+    _Sehir('Bitlis', 38.4006, 42.1095),
+    _Sehir('Bolu', 40.7392, 31.6089),
+    _Sehir('Burdur', 37.7203, 30.2908),
+    _Sehir('Bursa', 40.1885, 29.0610),
+    _Sehir('Çanakkale', 40.1553, 26.4142),
+    _Sehir('Çankırı', 40.6013, 33.6134),
+    _Sehir('Çorum', 40.5506, 34.9556),
+    _Sehir('Denizli', 37.7765, 29.0864),
     _Sehir('Diyarbakır', 37.9144, 40.2306),
-    _Sehir('Kayseri', 38.7312, 35.4787),
-    _Sehir('Eskişehir', 39.7767, 30.5206),
-    _Sehir('Samsun', 41.2867, 36.3300),
+    _Sehir('Düzce', 40.8438, 31.1565),
+    _Sehir('Edirne', 41.6771, 26.5557),
+    _Sehir('Elazığ', 38.6810, 39.2264),
+    _Sehir('Erzincan', 39.7500, 39.5000),
     _Sehir('Erzurum', 39.9043, 41.2679),
+    _Sehir('Eskişehir', 39.7767, 30.5206),
+    _Sehir('Gaziantep', 37.0662, 37.3833),
+    _Sehir('Giresun', 40.9128, 38.3895),
+    _Sehir('Gümüşhane', 40.4603, 39.4814),
+    _Sehir('Hakkâri', 37.5833, 43.7333),
+    _Sehir('Hatay', 36.2028, 36.1604),
+    _Sehir('Iğdır', 39.9167, 44.0333),
+    _Sehir('Isparta', 37.7648, 30.5566),
+    _Sehir('İstanbul', 41.0082, 28.9784),
+    _Sehir('İzmir', 38.4237, 27.1428),
+    _Sehir('Kahramanmaraş', 37.5858, 36.9371),
+    _Sehir('Karabük', 41.2061, 32.6204),
+    _Sehir('Karaman', 37.1759, 33.2287),
+    _Sehir('Kars', 40.6167, 43.1000),
+    _Sehir('Kastamonu', 41.3887, 33.7827),
+    _Sehir('Kayseri', 38.7312, 35.4787),
+    _Sehir('Kırıkkale', 39.8468, 33.5153),
+    _Sehir('Kırklareli', 41.7333, 27.2167),
+    _Sehir('Kırşehir', 39.1425, 34.1709),
+    _Sehir('Kilis', 36.7184, 37.1212),
     _Sehir('Kocaeli', 40.7654, 29.9408),
+    _Sehir('Konya', 37.8746, 32.4932),
+    _Sehir('Kütahya', 39.4167, 29.9833),
+    _Sehir('Malatya', 38.3552, 38.3095),
+    _Sehir('Manisa', 38.6191, 27.4289),
+    _Sehir('Mardin', 37.3212, 40.7245),
     _Sehir('Mersin', 36.8121, 34.6415),
+    _Sehir('Muğla', 37.2153, 28.3636),
+    _Sehir('Muş', 38.7432, 41.5064),
+    _Sehir('Nevşehir', 38.6244, 34.7239),
+    _Sehir('Niğde', 37.9667, 34.6833),
+    _Sehir('Ordu', 40.9839, 37.8764),
+    _Sehir('Osmaniye', 37.0742, 36.2478),
+    _Sehir('Rize', 41.0201, 40.5234),
+    _Sehir('Sakarya', 40.7569, 30.3783),
+    _Sehir('Samsun', 41.2867, 36.3300),
+    _Sehir('Şanlıurfa', 37.1591, 38.7969),
+    _Sehir('Siirt', 37.9333, 41.9500),
+    _Sehir('Sinop', 42.0231, 35.1531),
+    _Sehir('Şırnak', 37.5164, 42.4611),
+    _Sehir('Sivas', 39.7477, 37.0179),
+    _Sehir('Tekirdağ', 40.9833, 27.5167),
+    _Sehir('Tokat', 40.3167, 36.5500),
+    _Sehir('Trabzon', 41.0027, 39.7168),
+    _Sehir('Tunceli', 39.1079, 39.5401),
+    _Sehir('Uşak', 38.6823, 29.4082),
+    _Sehir('Van', 38.4891, 43.4089),
+    _Sehir('Yalova', 40.6500, 29.2667),
+    _Sehir('Yozgat', 39.8181, 34.8147),
+    _Sehir('Zonguldak', 41.4564, 31.7987),
   ];
 
   static const _zikirler = [
@@ -91,29 +158,34 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
       'Rabbenâ âtinâ fiddünyâ haseneten ve fil-âhireti haseneten ve kınâ azâbennâr.'
     ),
     (
-      'Haşr 22-24 Özeti',
-      'Hüvallâhüllezî lâ ilâhe illâ hû, âlimül-ğaybi veş-şehâdeti hüver-rahmânür-rahîm...'
+      'Âyetel Kürsî (Başlangıç)',
+      'Allâhü lâ ilâhe illâ hüvel hayyül kayyûm, lâ te\'huzühû sinetün ve lâ nevm...'
     ),
     (
       '32 Farz Özeti',
-      'İman (6) • İslam (5) • Namaz (12: 6 dış + 6 iç) • Abdest (4) • Gusül (3) • Teyemmüm (2) = 32 Farz.'
+      'İman (6) • İslam (5) • Namaz (12) • Abdest (4) • Gusül (3) • Teyemmüm (2) = 32 Farz.'
     ),
   ];
 
-  final PageController _pageCtrl = PageController();
-  int _sayfa = 0;
+  // 0: Kadran, 1: Vakitler, 2: Zikir, 3: Kıble, 4: Dualar, 5: Şehir Seç
+  int _sekme = 0;
   int _sehirIdx = 0;
   int _zikirIdx = 0;
   int _zikirSayac = 0;
   final Set<String> _kilinanlar = {};
   DateTime _simdi = DateTime.now();
   Timer? _timer;
+  static const int _mevcutWatchBuild = 3;
+  static const String _versionUrl =
+      'https://akersan1999-rgb.github.io/huzur-vakti-gizlilik/version.json';
   bool _oncekiHizali = false;
+  String? _yeniSurumBilgi;
 
   @override
   void initState() {
     super.initState();
     _yukle();
+    _guncellemeKontrol();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _simdi = DateTime.now());
     });
@@ -122,17 +194,21 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
   @override
   void dispose() {
     _timer?.cancel();
-    _pageCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _yukle() async {
     final prefs = await SharedPreferences.getInstance();
     final bugun = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final savedName = prefs.getString('wear_sehir_adi');
+    int idx = prefs.getInt('wear_sehir_idx') ?? 0;
+    if (savedName != null && savedName.isNotEmpty) {
+      final found = _sehirler.indexWhere((s) => s.ad == savedName);
+      if (found >= 0) idx = found;
+    }
     if (mounted) {
       setState(() {
-        _sehirIdx = (prefs.getInt('wear_sehir_idx') ?? 0)
-            .clamp(0, _sehirler.length - 1);
+        _sehirIdx = idx.clamp(0, _sehirler.length - 1);
         _zikirSayac = prefs.getInt('wear_zikir') ?? 0;
         _zikirIdx = (prefs.getInt('wear_zikir_idx') ?? 0)
             .clamp(0, _zikirler.length - 1);
@@ -147,9 +223,28 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
     final prefs = await SharedPreferences.getInstance();
     final bugun = DateFormat('yyyy-MM-dd').format(DateTime.now());
     await prefs.setInt('wear_sehir_idx', _sehirIdx);
+    await prefs.setString('wear_sehir_adi', _sehirler[_sehirIdx].ad);
     await prefs.setInt('wear_zikir', _zikirSayac);
     await prefs.setInt('wear_zikir_idx', _zikirIdx);
     await prefs.setStringList('wear_namaz_$bugun', _kilinanlar.toList());
+  }
+
+  Future<void> _guncellemeKontrol() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$_versionUrl?t=${DateTime.now().millisecondsSinceEpoch}'))
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final uzakBuild = int.tryParse('${data['watchBuild'] ?? 0}') ?? 0;
+        final uzakSurum = (data['watchVersion'] ?? '').toString();
+        if (uzakBuild > _mevcutWatchBuild && uzakSurum.isNotEmpty && mounted) {
+          setState(() => _yeniSurumBilgi = 'v$uzakSurum');
+        }
+      }
+    } catch (_) {
+      // Çevrimdışıysa sessizce devam et
+    }
   }
 
   PrayerTimes _vakitleriHesapla() {
@@ -184,41 +279,106 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
     final vakitler = _vakitleriHesapla();
     final kible = Qibla(Coordinates(s.lat, s.lng)).direction;
 
+    // Yatay kaydırma (PageView) kullanmıyoruz — Wear OS geri/çıkış hareketiyle çakışmaz!
+    // Tüm geçişler dikey kaydırma ve alt/üst pill butonlarla güvenle yapılır.
+    Widget aktifIcerik;
+    switch (_sekme) {
+      case 1:
+        aktifIcerik = _vakitlerSayfasi(s, vakitler);
+        break;
+      case 2:
+        aktifIcerik = _zikirSayfasi();
+        break;
+      case 3:
+        aktifIcerik = _kibleSayfasi(kible);
+        break;
+      case 4:
+        aktifIcerik = _dualarSayfasi();
+        break;
+      case 5:
+        aktifIcerik = _sehirSecSayfasi();
+        break;
+      default:
+        aktifIcerik = _kadranSayfasi(s, vakitler);
+    }
+
     return Scaffold(
-      body: Stack(
-        alignment: Alignment.bottomCenter,
-        children: [
-          PageView(
-            controller: _pageCtrl,
-            onPageChanged: (i) => setState(() => _sayfa = i),
-            children: [
-              _kadranSayfasi(s, vakitler),
-              _vakitlerSayfasi(vakitler),
-              _zikirSayfasi(),
-              _kibleSayfasi(kible),
-              _dualarSayfasi(),
-            ],
-          ),
-          // Alt sayfa noktaları
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+      backgroundColor: Colors.black,
+      body: aktifIcerik,
+    );
+  }
+
+  Widget _ustGeriButonu(String baslik) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Center(
+        child: GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _sekme = 0);
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFF102A22),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: const Color(0xFFF0C75E).withValues(alpha: 0.45),
+              ),
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: List.generate(5, (i) {
-                final aktif = i == _sayfa;
-                return Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                  width: aktif ? 10 : 4.5,
-                  height: 4.5,
-                  decoration: BoxDecoration(
-                    color: aktif ? const Color(0xFFF0C75E) : Colors.white24,
-                    borderRadius: BorderRadius.circular(4),
+              children: [
+                const Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  size: 11,
+                  color: Color(0xFFF0C75E),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  baslik,
+                  style: const TextStyle(
+                    color: Color(0xFFF0C75E),
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
                   ),
-                );
-              }),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _miniMenuButon(IconData ikon, String etiket, int hedefSekme) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _sekme = hedefSekme);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0E2B23),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(ikon, size: 12, color: const Color(0xFF5EEAD4)),
+            const SizedBox(width: 3),
+            Text(
+              etiket,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -247,42 +407,63 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
     return CustomPaint(
       painter: _HalkaPainter(oran: oran),
       child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              // Şehir seçici hap (tam 81 il listesini açar)
               GestureDetector(
                 onTap: () {
                   HapticFeedback.selectionClick();
-                  setState(() => _sehirIdx = (_sehirIdx + 1) % _sehirler.length);
-                  _kaydet();
+                  setState(() => _sekme = 5);
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
                     color: const Color(0xFF0E382D),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '${s.ad} ▾',
-                    style: const TextStyle(
-                      color: Color(0xFF7CE8C4),
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: const Color(0xFF5EEAD4).withValues(alpha: 0.4),
                     ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.location_on_rounded,
+                        size: 11,
+                        color: Color(0xFF5EEAD4),
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        s.ad,
+                        style: const TextStyle(
+                          color: Color(0xFF7CE8C4),
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 13,
+                        color: Color(0xFF7CE8C4),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
                 DateFormat('HH:mm').format(_simdi),
                 style: const TextStyle(
-                  fontSize: 38,
+                  fontSize: 36,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
+                  height: 1.05,
                 ),
               ),
+              const SizedBox(height: 4),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
@@ -293,16 +474,71 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
                   '$hedefAd • $h:$m:$sec',
                   style: const TextStyle(
                     color: Color(0xFFFFE082),
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              const Text(
-                'Huzur Vakti • Aspar',
-                style: TextStyle(color: Colors.white38, fontSize: 9.5),
+              const SizedBox(height: 8),
+              // Yatay kaydırmasız, tek dokunuşlu menü butonları
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 5,
+                runSpacing: 5,
+                children: [
+                  _miniMenuButon(Icons.schedule_rounded, 'Vakit', 1),
+                  _miniMenuButon(Icons.touch_app_rounded, 'Zikir', 2),
+                  _miniMenuButon(Icons.explore_rounded, 'Kıble', 3),
+                  _miniMenuButon(Icons.menu_book_rounded, 'Dua', 4),
+                ],
               ),
+              if (_yeniSurumBilgi != null) ...[
+                const SizedBox(height: 6),
+                GestureDetector(
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    showDialog<void>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        backgroundColor: const Color(0xFF0A1B16),
+                        title: Text(
+                          'Yeni Sürüm $_yeniSurumBilgi',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFFF0C75E),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        content: const Text(
+                          'Telefonundaki Huzur Vakti > Ayarlar > Akıllı Saat ekranından güncel sürümü kurabilirsin.',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('Tamam'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0C75E),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Yeni Sürüm $_yeniSurumBilgi ⬆',
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -310,7 +546,63 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
     );
   }
 
-  Widget _vakitlerSayfasi(PrayerTimes v) {
+  Widget _sehirSecSayfasi() {
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
+      itemCount: _sehirler.length + 1,
+      itemBuilder: (context, idx) {
+        if (idx == 0) {
+          return _ustGeriButonu('Şehir Seç (${_sehirler.length})');
+        }
+        final i = idx - 1;
+        final sehir = _sehirler[i];
+        final secili = i == _sehirIdx;
+        return GestureDetector(
+          onTap: () {
+            HapticFeedback.mediumImpact();
+            setState(() {
+              _sehirIdx = i;
+              _sekme = 0;
+            });
+            _kaydet();
+          },
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: secili ? const Color(0xFF0E4A3B) : const Color(0xFF0D1D18),
+              borderRadius: BorderRadius.circular(14),
+              border: secili
+                  ? Border.all(color: const Color(0xFFF0C75E), width: 1.2)
+                  : null,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    sehir.ad,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: secili ? FontWeight.bold : FontWeight.w500,
+                      color: secili ? const Color(0xFFFFE082) : Colors.white,
+                    ),
+                  ),
+                ),
+                if (secili)
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    size: 15,
+                    color: Color(0xFF5EEAD4),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _vakitlerSayfasi(_Sehir s, PrayerTimes v) {
     final fmt = DateFormat('HH:mm');
     final satirlar = [
       ('İmsak', fmt.format(v.fajr), 'sabah'),
@@ -321,19 +613,9 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
       ('Yatsı', fmt.format(v.isha), 'yatsi'),
     ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 24),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
       children: [
-        Center(
-          child: Text(
-            'Vakitler (${_kilinanlar.length}/5)',
-            style: const TextStyle(
-              color: Color(0xFFF0C75E),
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
+        _ustGeriButonu('${s.ad} (${_kilinanlar.length}/5)'),
         ...satirlar.map((e) {
           final key = e.$3;
           final ok = key != null && _kilinanlar.contains(key);
@@ -353,7 +635,7 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
                   },
             child: Container(
               margin: const EdgeInsets.only(bottom: 5),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: ok ? const Color(0xFF0E4A3B) : const Color(0xFF0D1D18),
                 borderRadius: BorderRadius.circular(12),
@@ -362,7 +644,10 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
                 children: [
                   Text(
                     e.$1,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const Spacer(),
                   Text(
@@ -393,11 +678,12 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
   Widget _zikirSayfasi() {
     final (ad, hedef) = _zikirler[_zikirIdx];
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            _ustGeriButonu('Tesbih'),
             GestureDetector(
               onTap: () {
                 HapticFeedback.selectionClick();
@@ -410,13 +696,13 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
               child: Text(
                 '$ad ($hedef) ▾',
                 style: const TextStyle(
-                  color: Color(0xFFF0C75E),
+                  color: Color(0xFF7CE8C4),
                   fontSize: 11.5,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             GestureDetector(
               onTap: () {
                 setState(() => _zikirSayac++);
@@ -433,8 +719,8 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
                 _kaydet();
               },
               child: Container(
-                width: 108,
-                height: 108,
+                width: 96,
+                height: 96,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -446,14 +732,14 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
                 child: Text(
                   '$_zikirSayac',
                   style: const TextStyle(
-                    fontSize: 34,
+                    fontSize: 32,
                     fontWeight: FontWeight.w800,
                     color: Colors.white,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             const Text(
               'Dokun: +1 • Uzun bas: Sıfırla',
               style: TextStyle(color: Colors.white38, fontSize: 9.5),
@@ -474,11 +760,15 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.explore, color: Color(0xFFF0C75E), size: 32),
+                _ustGeriButonu('Kıble'),
+                const Icon(Icons.explore, color: Color(0xFFF0C75E), size: 30),
                 const SizedBox(height: 6),
                 Text(
                   'Kıble: ${kibleAcisi.round()}°',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const Text(
                   'Pusula sensörü bekleniyor',
@@ -499,21 +789,16 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                hizali ? 'KIBLE HİZALI' : '${fark.abs().round()}°',
-                style: TextStyle(
-                  color: hizali ? const Color(0xFF5EEAD4) : const Color(0xFFF0C75E),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 6),
+              _ustGeriButonu(hizali ? 'KIBLE HİZALI' : 'Kıble ${fark.abs().round()}°'),
+              const SizedBox(height: 4),
               Transform.rotate(
                 angle: fark * math.pi / 180,
                 child: Icon(
                   Icons.navigation_rounded,
-                  size: 64,
-                  color: hizali ? const Color(0xFF5EEAD4) : const Color(0xFFF0C75E),
+                  size: 58,
+                  color: hizali
+                      ? const Color(0xFF5EEAD4)
+                      : const Color(0xFFF0C75E),
                 ),
               ),
               const SizedBox(height: 4),
@@ -530,19 +815,9 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
 
   Widget _dualarSayfasi() {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 26),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
       children: [
-        const Center(
-          child: Text(
-            'Dualar & 32 Farz',
-            style: TextStyle(
-              color: Color(0xFFF0C75E),
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
+        _ustGeriButonu('Dualar & 32 Farz'),
         ..._kisaDualar.map(
           (d) => Container(
             margin: const EdgeInsets.only(bottom: 6),
@@ -583,14 +858,14 @@ class _HalkaPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2);
-    final r = math.min(size.width, size.height) / 2 - 6;
+    final r = math.min(size.width, size.height) / 2 - 5;
     canvas.drawCircle(
       c,
       r,
       Paint()
         ..color = Colors.white12
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5,
+        ..strokeWidth = 4.5,
     );
     canvas.drawArc(
       Rect.fromCircle(center: c, radius: r),
@@ -600,7 +875,7 @@ class _HalkaPainter extends CustomPainter {
       Paint()
         ..color = const Color(0xFFF0C75E)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
+        ..strokeWidth = 4.5
         ..strokeCap = StrokeCap.round,
     );
   }
