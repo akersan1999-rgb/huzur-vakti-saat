@@ -172,6 +172,13 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
   int _sehirIdx = 0;
   int _zikirIdx = 0;
   int _zikirSayac = 0;
+  int _kadranModeli = 0; // 0: Zümrüt Dijital, 1: Osmanlı Analog, 2: Gece Safir, 3: Altın Büyük
+  static const _kadranAdlari = [
+    'Zümrüt Dijital',
+    'Osmanlı Analog',
+    'Gece Safir',
+    'Altın Büyük',
+  ];
   final Set<String> _kilinanlar = {};
   DateTime _simdi = DateTime.now();
   Timer? _timer;
@@ -362,14 +369,16 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
-          color: const Color(0xFF0E2B23),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF0F352B), Color(0xFF082019)],
+          ),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white12),
+          border: Border.all(color: const Color(0xFFE5C158).withValues(alpha: 0.35)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(ikon, size: 12, color: const Color(0xFF5EEAD4)),
+            Icon(ikon, size: 12, color: const Color(0xFFE5C158)),
             const SizedBox(width: 3),
             Text(
               etiket,
@@ -455,34 +464,62 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
                   ),
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                DateFormat('HH:mm').format(_simdi),
-                style: const TextStyle(
-                  fontSize: 36,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                  height: 1.05,
-                ),
-              ),
               const SizedBox(height: 4),
+              GestureDetector(
+                onTap: () async {
+                  HapticFeedback.selectionClick();
+                  final yeni = (_kadranModeli + 1) % _kadranAdlari.length;
+                  setState(() => _kadranModeli = yeni);
+                  final prefs = await SharedPreferences.getInstance();
+                  await prefs.setInt('wear_kadran_modeli', yeni);
+                },
+                child: _kadranModeli == 1
+                    ? SizedBox(
+                        width: 82,
+                        height: 82,
+                        child: CustomPaint(
+                          painter: _AnalogSaatPainter(simdi: _simdi),
+                        ),
+                      )
+                    : Text(
+                        DateFormat('HH:mm').format(_simdi),
+                        style: TextStyle(
+                          fontSize: _kadranModeli == 3 ? 42 : 35,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: _kadranModeli == 2 ? 1.5 : 0.4,
+                          color: _kadranModeli == 3
+                              ? const Color(0xFFFDE68A)
+                              : (_kadranModeli == 2
+                                  ? const Color(0xFF7DD3FC)
+                                  : Colors.white),
+                          height: 1.05,
+                        ),
+                      ),
+              ),
+              const SizedBox(height: 5),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0C75E).withValues(alpha: 0.2),
+                  gradient: LinearGradient(
+                    colors: _kadranModeli == 2
+                        ? [const Color(0xFF0C2A42), const Color(0xFF071B2C)]
+                        : [const Color(0xFF144034), const Color(0xFF0B271F)],
+                  ),
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFFE5C158).withValues(alpha: 0.45),
+                  ),
                 ),
                 child: Text(
                   '$hedefAd • $h:$m:$sec',
                   style: const TextStyle(
-                    color: Color(0xFFFFE082),
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFFDE68A),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              // Yatay kaydırmasız, tek dokunuşlu menü butonları
+              const SizedBox(height: 7),
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 5,
@@ -492,55 +529,42 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
                   _miniMenuButon(Icons.touch_app_rounded, 'Zikir', 2),
                   _miniMenuButon(Icons.explore_rounded, 'Kıble', 3),
                   _miniMenuButon(Icons.menu_book_rounded, 'Dua', 4),
-                ],
-              ),
-              if (_yeniSurumBilgi != null) ...[
-                const SizedBox(height: 6),
-                GestureDetector(
-                  onTap: () {
-                    HapticFeedback.mediumImpact();
-                    showDialog<void>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        backgroundColor: const Color(0xFF0A1B16),
-                        title: Text(
-                          'Yeni Sürüm $_yeniSurumBilgi',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFFF0C75E),
-                            fontWeight: FontWeight.bold,
-                          ),
+                  GestureDetector(
+                    onTap: () async {
+                      HapticFeedback.selectionClick();
+                      final yeni = (_kadranModeli + 1) % _kadranAdlari.length;
+                      setState(() => _kadranModeli = yeni);
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setInt('wear_kadran_modeli', yeni);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE5C158).withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFFE5C158).withValues(alpha: 0.55),
                         ),
-                        content: const Text(
-                          'Telefonundaki Huzur Vakti > Ayarlar > Akıllı Saat ekranından güncel sürümü kurabilirsin.',
-                          style: TextStyle(fontSize: 11),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            child: const Text('Tamam'),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.watch_rounded, size: 12, color: Color(0xFFE5C158)),
+                          const SizedBox(width: 3),
+                          Text(
+                            _kadranAdlari[_kadranModeli].split(' ').first,
+                            style: const TextStyle(
+                              color: Color(0xFFFDE68A),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
                       ),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF0C75E),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'Yeni Sürüm $_yeniSurumBilgi ⬆',
-                      style: const TextStyle(
-                        color: Colors.black,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.bold,
-                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ],
           ),
         ),
@@ -884,4 +908,81 @@ class _HalkaPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HalkaPainter old) => old.oran != oran;
+}
+
+
+class _AnalogSaatPainter extends CustomPainter {
+  final DateTime simdi;
+  const _AnalogSaatPainter({required this.simdi});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.width / 2 - 2;
+
+    // Zümrüt kadran zemini & altın çerçeve
+    final bg = Paint()
+      ..shader = const RadialGradient(
+        colors: [Color(0xFF10382D), Color(0xFF051410)],
+      ).createShader(Rect.fromCircle(center: c, radius: r));
+    canvas.drawCircle(c, r, bg);
+
+    final ring = Paint()
+      ..color = const Color(0xFFE5C158)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+    canvas.drawCircle(c, r, ring);
+
+    // 12 saat çizgisi
+    final tickPaint = Paint()
+      ..color = const Color(0xFFE5C158).withValues(alpha: 0.78)
+      ..strokeCap = StrokeCap.round;
+    for (int i = 0; i < 12; i++) {
+      final a = (i * 30 - 90) * math.pi / 180;
+      final ana = i % 3 == 0;
+      tickPaint.strokeWidth = ana ? 2.0 : 1.0;
+      final p1 = Offset(c.dx + math.cos(a) * (r - (ana ? 8 : 5)), c.dy + math.sin(a) * (r - (ana ? 8 : 5)));
+      final p2 = Offset(c.dx + math.cos(a) * (r - 2.5), c.dy + math.sin(a) * (r - 2.5));
+      canvas.drawLine(p1, p2, tickPaint);
+    }
+
+    // Akrep (saat)
+    final saatAci = (((simdi.hour % 12) + simdi.minute / 60.0) * 30 - 90) * math.pi / 180;
+    canvas.drawLine(
+      c,
+      Offset(c.dx + math.cos(saatAci) * (r * 0.48), c.dy + math.sin(saatAci) * (r * 0.48)),
+      Paint()
+        ..color = Colors.white
+        ..strokeWidth = 3.0
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Yelkovan (dakika)
+    final dkAci = ((simdi.minute + simdi.second / 60.0) * 6 - 90) * math.pi / 180;
+    canvas.drawLine(
+      c,
+      Offset(c.dx + math.cos(dkAci) * (r * 0.68), c.dy + math.sin(dkAci) * (r * 0.68)),
+      Paint()
+        ..color = const Color(0xFFFDE68A)
+        ..strokeWidth = 2.1
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Saniye
+    final snAci = (simdi.second * 6 - 90) * math.pi / 180;
+    canvas.drawLine(
+      c,
+      Offset(c.dx + math.cos(snAci) * (r * 0.76), c.dy + math.sin(snAci) * (r * 0.76)),
+      Paint()
+        ..color = const Color(0xFF5EEAD4)
+        ..strokeWidth = 1.1
+        ..strokeCap = StrokeCap.round,
+    );
+
+    canvas.drawCircle(c, 3.2, Paint()..color = const Color(0xFFE5C158));
+  }
+
+  @override
+  bool shouldRepaint(covariant _AnalogSaatPainter old) =>
+      old.simdi.second != simdi.second;
 }
