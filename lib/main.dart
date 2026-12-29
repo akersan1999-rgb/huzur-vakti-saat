@@ -1191,10 +1191,16 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
   int _zikirSayac = 0;
   int _kadranModeli = 0; // 0: Zümrüt Dijital, 1: Osmanlı Analog, 2: Gece Safir, 3: Altın Büyük
   static const _kadranAdlari = [
-    'Zümrüt Dijital',
-    'Osmanlı Analog',
-    'Gece Safir',
-    'Altın Büyük',
+    'Huzur Camii',
+    'Kâbe-i Muazzama',
+    'Mescid-i Nebevî',
+    'Altın Analog',
+  ];
+  static const _kadranArkaPlanlar = [
+    'assets/bg_huzur.jpg',
+    'assets/bg_kabe.jpg',
+    'assets/bg_medine.jpg',
+    'assets/bg_huzur.jpg',
   ];
   final Set<String> _kilinanlar = {};
   DateTime _simdi = DateTime.now();
@@ -1305,64 +1311,139 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
     final s = _sehirler[_sehirIdx];
     final anahtar = '${s.lat.toStringAsFixed(3)},${s.lng.toStringAsFixed(3)}';
     if (!zorla && _camilerSonKonum == anahtar && _yakinCamiler.isNotEmpty) return;
+
+    // Önce yerel önbellekten hızlı yükle (varsa)
+    if (!zorla) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final cached = prefs.getString('wear_camiler_$anahtar');
+        if (cached != null && cached.isNotEmpty) {
+          final raw = jsonDecode(cached) as List;
+          final onbellek = raw
+              .whereType<Map>()
+              .map((m) => _YakinCami(
+                    (m['a'] ?? 'Cami').toString(),
+                    ((m['m'] as num?) ?? 0).toDouble(),
+                    (m['y'] ?? 'K').toString(),
+                  ))
+              .toList();
+          if (onbellek.isNotEmpty && mounted) {
+            setState(() {
+              _yakinCamiler = onbellek;
+              _camilerSonKonum = anahtar;
+              _camilerYukleniyor = false;
+              _camilerHata = null;
+            });
+            return;
+          }
+        }
+      } catch (_) {}
+    }
+
     if (mounted) {
       setState(() {
         _camilerYukleniyor = true;
         _camilerHata = null;
       });
     }
-    try {
-      final q =
-          '[out:json][timeout:8];(node["amenity"="mosque"](around:3500,${s.lat},${s.lng});way["amenity"="mosque"](around:3500,${s.lat},${s.lng}););out center 25;';
-      final res = await http
-          .post(
-            Uri.parse('https://overpass-api.de/api/interpreter'),
-            body: {'data': q},
-          )
-          .timeout(const Duration(seconds: 9));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-        final els = (data['elements'] as List?) ?? [];
-        final liste = <_YakinCami>[];
-        final gorulen = <String>{};
-        for (final e in els) {
-          if (e is! Map) continue;
-          final tags = e['tags'] is Map ? e['tags'] as Map : const {};
-          final ad = (tags['name'] ?? tags['name:tr'] ?? 'Cami').toString().trim();
-          final lat = (e['lat'] ?? (e['center'] is Map ? e['center']['lat'] : null));
-          final lng = (e['lon'] ?? (e['center'] is Map ? e['center']['lon'] : null));
-          if (lat is num && lng is num) {
-            final key = '${ad.toLowerCase()}_${lat.toStringAsFixed(3)}';
-            if (gorulen.add(key)) {
-              liste.add(_YakinCami(
-                ad,
-                _haversineM(s.lat, s.lng, lat.toDouble(), lng.toDouble()),
-                _yonBul(s.lat, s.lng, lat.toDouble(), lng.toDouble()),
-              ));
+
+    final liste = <_YakinCami>[];
+    final gorulen = <String>{};
+    const headers = {'User-Agent': 'HuzurVaktiSaat/4.5 (WearOS; +https://github.com/akersan1999-rgb)'};
+
+    // 1. Aşama: OpenStreetMap Overpass (gerçek cami etiketi: place_of_worship + muslim)
+    final q =
+        '[out:json][timeout:10];(node["amenity"="place_of_worship"]["religion"="muslim"](around:4000,${s.lat},${s.lng});way["amenity"="place_of_worship"]["religion"="muslim"](around:4000,${s.lat},${s.lng}););out center 25;';
+    const sunucular = [
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+    ];
+
+    for (final url in sunucular) {
+      if (liste.isNotEmpty) break;
+      try {
+        final res = await http
+            .post(Uri.parse(url), headers: headers, body: {'data': q})
+            .timeout(const Duration(seconds: 11));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final els = (data['elements'] as List?) ?? [];
+          for (final e in els) {
+            if (e is! Map) continue;
+            final tags = e['tags'] is Map ? e['tags'] as Map : const {};
+            final ad = (tags['name'] ?? tags['name:tr'] ?? 'Cami').toString().trim();
+            final lat = (e['lat'] ?? (e['center'] is Map ? e['center']['lat'] : null));
+            final lng = (e['lon'] ?? (e['center'] is Map ? e['center']['lon'] : null));
+            if (lat is num && lng is num) {
+              final key = '${ad.toLowerCase()}_${lat.toStringAsFixed(3)}';
+              if (gorulen.add(key)) {
+                liste.add(_YakinCami(
+                  ad,
+                  _haversineM(s.lat, s.lng, lat.toDouble(), lng.toDouble()),
+                  _yonBul(s.lat, s.lng, lat.toDouble(), lng.toDouble()),
+                ));
+              }
             }
           }
         }
-        liste.sort((a, b) => a.mesafeM.compareTo(b.mesafeM));
-        if (mounted) {
-          setState(() {
-            _yakinCamiler = liste.take(15).toList();
-            _camilerSonKonum = anahtar;
-            _camilerYukleniyor = false;
-          });
+      } catch (_) {}
+    }
+
+    // 2. Aşama (Yedek): Photon OSM hızlı arama
+    if (liste.isEmpty) {
+      try {
+        final uri = Uri.parse(
+          'https://photon.komoot.io/api/?q=cami&lat=${s.lat}&lon=${s.lng}&limit=15',
+        );
+        final res = await http.get(uri, headers: headers).timeout(const Duration(seconds: 8));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final feats = (data['features'] as List?) ?? [];
+          for (final f in feats) {
+            if (f is! Map) continue;
+            final props = f['properties'] is Map ? f['properties'] as Map : const {};
+            final geom = f['geometry'] is Map ? f['geometry'] as Map : const {};
+            final coords = geom['coordinates'] is List ? geom['coordinates'] as List : null;
+            if (coords != null && coords.length >= 2 && coords[0] is num && coords[1] is num) {
+              final lng = (coords[0] as num).toDouble();
+              final lat = (coords[1] as num).toDouble();
+              final mesafe = _haversineM(s.lat, s.lng, lat, lng);
+              if (mesafe > 12000) continue;
+              final ad = (props['name'] ?? 'Cami').toString().trim();
+              final key = '${ad.toLowerCase()}_${lat.toStringAsFixed(3)}';
+              if (gorulen.add(key)) {
+                liste.add(_YakinCami(ad, mesafe, _yonBul(s.lat, s.lng, lat, lng)));
+              }
+            }
+          }
         }
-      } else if (mounted) {
-        setState(() {
-          _camilerYukleniyor = false;
-          _camilerHata = 'Cami listesi alınamadı.';
-        });
-      }
-    } catch (_) {
+      } catch (_) {}
+    }
+
+    if (liste.isNotEmpty) {
+      liste.sort((a, b) => a.mesafeM.compareTo(b.mesafeM));
+      final sonuc = liste.take(15).toList();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'wear_camiler_$anahtar',
+          jsonEncode(sonuc.map((c) => {'a': c.ad, 'm': c.mesafeM, 'y': c.yon}).toList()),
+        );
+      } catch (_) {}
       if (mounted) {
         setState(() {
+          _yakinCamiler = sonuc;
+          _camilerSonKonum = anahtar;
           _camilerYukleniyor = false;
-          _camilerHata = 'İnternet bağlantısı gerekiyor.';
+          _camilerHata = null;
         });
       }
+    } else if (mounted) {
+      setState(() {
+        _camilerYukleniyor = false;
+        _camilerHata = 'Camiler alınamadı. İnternet bağlantısını kontrol edip tekrar deneyin.';
+      });
     }
   }
 
@@ -1473,42 +1554,72 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
     );
   }
 
-  Widget _miniMenuButon(IconData ikon, String etiket, int hedefSekme) {
+  Widget _miniMenuButon(
+    IconData ikon,
+    String etiket,
+    int hedefSekme, {
+    bool vurgu = false,
+    VoidCallback? ozelTikla,
+  }) {
     return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() {
-          _sekme = hedefSekme;
-          if (hedefSekme == 5) _secilenIl = null;
-        });
-        if (hedefSekme == 6) _yakinCamileriYukle();
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF0F352B), Color(0xFF082019)],
-          ),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5C158).withValues(alpha: 0.35)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(ikon, size: 12, color: const Color(0xFFE5C158)),
-            const SizedBox(width: 3),
-            Text(
-              etiket,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
+      onTap: ozelTikla ??
+          () {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _sekme = hedefSekme;
+              if (hedefSekme == 5) _secilenIl = null;
+            });
+            if (hedefSekme == 6) _yakinCamileriYukle();
+          },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: vurgu
+                  ? const Color(0xFFE5C158).withValues(alpha: 0.25)
+                  : Colors.black.withValues(alpha: 0.56),
+              border: Border.all(
+                color: const Color(0xFFE5C158).withValues(alpha: vurgu ? 0.85 : 0.48),
+                width: 1.0,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  blurRadius: 4,
+                ),
+              ],
             ),
-          ],
-        ),
+            child: Icon(
+              ikon,
+              size: 14,
+              color: vurgu ? const Color(0xFFFDE68A) : const Color(0xFFE5C158),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            etiket,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 8.2,
+              fontWeight: FontWeight.w600,
+              shadows: [Shadow(color: Colors.black, blurRadius: 4)],
+            ),
+          ),
+        ],
       ),
     );
+  }
+
+  Future<void> _kadranDegistir() async {
+    HapticFeedback.selectionClick();
+    final yeni = (_kadranModeli + 1) % _kadranAdlari.length;
+    setState(() => _kadranModeli = yeni);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('wear_kadran_modeli', yeni);
   }
 
   Widget _kadranSayfasi(_Sehir s, PrayerTimes v) {
@@ -1531,169 +1642,214 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
     final m = (kalan.inMinutes % 60).clamp(0, 59).toString().padLeft(2, '0');
     final sec = (kalan.inSeconds % 60).clamp(0, 59).toString().padLeft(2, '0');
     final oran = 1.0 - (kalan.inSeconds / (6 * 3600)).clamp(0.0, 1.0);
+    final bgAsset = _kadranArkaPlanlar[_kadranModeli.clamp(0, _kadranArkaPlanlar.length - 1)];
+    final isFoto = _kadranModeli == 1 || _kadranModeli == 2;
 
-    return CustomPaint(
-      painter: _HalkaPainter(oran: oran),
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Şehir seçici hap (tam 81 il listesini açar)
-              GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() => _sekme = 5);
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0E382D),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: const Color(0xFF5EEAD4).withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.location_on_rounded,
-                        size: 11,
-                        color: Color(0xFF5EEAD4),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        s.ad,
-                        style: const TextStyle(
-                          color: Color(0xFF7CE8C4),
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 13,
-                        color: Color(0xFF7CE8C4),
-                      ),
-                    ],
-                  ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cap = math.min(constraints.maxWidth, constraints.maxHeight);
+        final guvenliBosluk = (cap * 0.105).clamp(15.0, 28.0);
+        final icGenislik = (cap - guvenliBosluk * 2).clamp(130.0, 240.0);
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // 1. Tam ekran mimari / İslami kadran arka plan görseli
+            Image.asset(
+              bgAsset,
+              fit: BoxFit.cover,
+              alignment: Alignment.center,
+            ),
+            // 2. Okunabilirlik için merkezde yumuşak radyal karartma
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment.center,
+                  radius: 0.85,
+                  colors: isFoto
+                      ? [
+                          Colors.black.withValues(alpha: 0.62),
+                          Colors.black.withValues(alpha: 0.42),
+                          Colors.black.withValues(alpha: 0.72),
+                        ]
+                      : [
+                          Colors.black.withValues(alpha: 0.36),
+                          Colors.black.withValues(alpha: 0.18),
+                          Colors.black.withValues(alpha: 0.48),
+                        ],
                 ),
               ),
-              const SizedBox(height: 4),
-              GestureDetector(
-                onTap: () async {
-                  HapticFeedback.selectionClick();
-                  final yeni = (_kadranModeli + 1) % _kadranAdlari.length;
-                  setState(() => _kadranModeli = yeni);
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setInt('wear_kadran_modeli', yeni);
-                },
-                child: _kadranModeli == 1
-                    ? SizedBox(
-                        width: 82,
-                        height: 82,
-                        child: CustomPaint(
-                          painter: _AnalogSaatPainter(simdi: _simdi),
-                        ),
-                      )
-                    : Text(
-                        DateFormat('HH:mm').format(_simdi),
-                        style: TextStyle(
-                          fontSize: _kadranModeli == 3 ? 42 : 35,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: _kadranModeli == 2 ? 1.5 : 0.4,
-                          color: _kadranModeli == 3
-                              ? const Color(0xFFFDE68A)
-                              : (_kadranModeli == 2
-                                  ? const Color(0xFF7DD3FC)
-                                  : Colors.white),
-                          height: 1.05,
-                        ),
-                      ),
-              ),
-              const SizedBox(height: 5),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: _kadranModeli == 2
-                        ? [const Color(0xFF0C2A42), const Color(0xFF071B2C)]
-                        : [const Color(0xFF144034), const Color(0xFF0B271F)],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0xFFE5C158).withValues(alpha: 0.45),
-                  ),
-                ),
-                child: Text(
-                  '$hedefAd • $h:$m:$sec',
-                  style: const TextStyle(
-                    color: Color(0xFFFDE68A),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 7),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 5,
-                runSpacing: 5,
-                children: [
-                  _miniMenuButon(Icons.schedule_rounded, 'Vakit', 1),
-                  _miniMenuButon(Icons.touch_app_rounded, 'Zikir', 2),
-                  _miniMenuButon(Icons.explore_rounded, 'Kıble', 3),
-                  _miniMenuButon(Icons.menu_book_rounded, 'Dua', 4),
-                  _miniMenuButon(Icons.mosque_rounded, 'Cami', 6),
-                  GestureDetector(
-                    onTap: () async {
-                      HapticFeedback.selectionClick();
-                      final yeni = (_kadranModeli + 1) % _kadranAdlari.length;
-                      setState(() => _kadranModeli = yeni);
-                      final prefs = await SharedPreferences.getInstance();
-                      await prefs.setInt('wear_kadran_modeli', yeni);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE5C158).withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color(0xFFE5C158).withValues(alpha: 0.55),
-                        ),
-                      ),
-                      child: Row(
+            ),
+            // 3. Altın vakit ilerleme halkası + içerik
+            CustomPaint(
+              painter: _HalkaPainter(oran: oran),
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.all(guvenliBosluk),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: icGenislik,
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.watch_rounded, size: 12, color: Color(0xFFE5C158)),
-                          const SizedBox(width: 3),
-                          Text(
-                            _kadranAdlari[_kadranModeli].split(' ').first,
-                            style: const TextStyle(
-                              color: Color(0xFFFDE68A),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                          // Şehir + Tema değiştirme üst satırı (yarı saydam cam tasarım)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GestureDetector(
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() {
+                                    _secilenIl = null;
+                                    _sekme = 5;
+                                  });
+                                },
+                                child: Container(
+                                  constraints: BoxConstraints(maxWidth: icGenislik * 0.66),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.52),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFFE5C158).withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.location_on_rounded,
+                                        size: 10,
+                                        color: Color(0xFFE5C158),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Flexible(
+                                        child: Text(
+                                          s.ad,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 9.8,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 11,
+                                        color: Color(0xFFE5C158),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              GestureDetector(
+                                onTap: _kadranDegistir,
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.black.withValues(alpha: 0.52),
+                                    border: Border.all(
+                                      color: const Color(0xFFE5C158).withValues(alpha: 0.55),
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.wallpaper_rounded,
+                                    size: 11,
+                                    color: Color(0xFFFDE68A),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          // Saat (Dijital veya Altın Analog) — dokununca tema değişir
+                          GestureDetector(
+                            onTap: _kadranDegistir,
+                            child: _kadranModeli == 3
+                                ? SizedBox(
+                                    width: 60,
+                                    height: 60,
+                                    child: CustomPaint(
+                                      painter: _AnalogSaatPainter(simdi: _simdi),
+                                    ),
+                                  )
+                                : Text(
+                                    DateFormat('HH:mm').format(_simdi),
+                                    style: const TextStyle(
+                                      fontSize: 34,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1.0,
+                                      color: Colors.white,
+                                      height: 1.0,
+                                      shadows: [
+                                        Shadow(color: Colors.black87, blurRadius: 10),
+                                        Shadow(color: Color(0x66E5C158), blurRadius: 14),
+                                      ],
+                                    ),
+                                  ),
+                          ),
+                          const SizedBox(height: 5),
+                          // Sıradaki vakit cam kapsülü
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.58),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFE5C158).withValues(alpha: 0.6),
+                              ),
                             ),
+                            child: Text(
+                              '$hedefAd • $h:$m:$sec',
+                              maxLines: 1,
+                              style: const TextStyle(
+                                color: Color(0xFFFDE68A),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          // 5 şık yuvarlak cam ikon — alt cami siluetini kapatmaz, asla taşmaz
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _miniMenuButon(Icons.schedule_rounded, 'Vakit', 1),
+                              const SizedBox(width: 5),
+                              _miniMenuButon(Icons.touch_app_rounded, 'Zikir', 2),
+                              const SizedBox(width: 5),
+                              _miniMenuButon(Icons.explore_rounded, 'Kıble', 3),
+                              const SizedBox(width: 5),
+                              _miniMenuButon(Icons.menu_book_rounded, 'Dua', 4),
+                              const SizedBox(width: 5),
+                              _miniMenuButon(Icons.mosque_rounded, 'Cami', 6),
+                            ],
                           ),
                         ],
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ],
-          ),
-        ),
-      ),
+            ),
+          ],
+        );
+      },
     );
   }
 
   Widget _sehirSecSayfasi() {
     if (_secilenIl == null) {
       return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
+        padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
         itemCount: _iller.length + 1,
         itemBuilder: (context, idx) {
           if (idx == 0) {
@@ -1742,7 +1898,7 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
       if (_sehirler[i].il == _secilenIl) ilceler.add(i);
     }
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
+      padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
       itemCount: ilceler.length + 1,
       itemBuilder: (context, idx) {
         if (idx == 0) {
@@ -1833,7 +1989,7 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
   Widget _camilerSayfasi() {
     final s = _sehirler[_sehirIdx];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
+      padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
       children: [
         _ustGeriButonu('Yakın Camiler'),
         Center(
@@ -1934,7 +2090,7 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
       ('Yatsı', fmt.format(v.isha), 'yatsi'),
     ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
+      padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
       children: [
         _ustGeriButonu('${s.ad} (${_kilinanlar.length}/5)'),
         ...satirlar.map((e) {
@@ -2136,7 +2292,7 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
 
   Widget _dualarSayfasi() {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
+      padding: const EdgeInsets.fromLTRB(20, 26, 20, 32),
       children: [
         _ustGeriButonu('Dualar & 32 Farz'),
         ..._kisaDualar.map(
