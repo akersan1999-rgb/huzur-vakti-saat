@@ -11,6 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+  };
   runApp(const HuzurVaktiSaatApp());
 }
 
@@ -1196,7 +1199,7 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
   final Set<String> _kilinanlar = {};
   DateTime _simdi = DateTime.now();
   Timer? _timer;
-  static const int _mevcutWatchBuild = 14;
+  static const int _mevcutWatchBuild = 15;
   static const String _versionUrl =
       'https://akersan1999-rgb.github.io/huzur-vakti-gizlilik/version.json';
   bool _oncekiHizali = false;
@@ -1237,6 +1240,7 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
       setState(() {
         _sehirIdx = idx.clamp(0, _sehirler.length - 1);
         _zikirSayac = prefs.getInt('wear_zikir') ?? 0;
+        _kadranModeli = (prefs.getInt('wear_kadran_modeli') ?? 0).clamp(0, _kadranAdlari.length - 1);
         _zikirIdx = (prefs.getInt('wear_zikir_idx') ?? 0)
             .clamp(0, _zikirler.length - 1);
         _kilinanlar
@@ -1411,7 +1415,10 @@ class _SaatAnaEkraniState extends State<SaatAnaEkrani> {
         aktifIcerik = _dualarSayfasi();
         break;
       case 5:
-        aktifIcerik = (_sekme == 6 ? _camilerSayfasi() : _sehirSecSayfasi());
+        aktifIcerik = _sehirSecSayfasi();
+        break;
+      case 6:
+        aktifIcerik = _camilerSayfasi();
         break;
       default:
         aktifIcerik = _kadranSayfasi(s, vakitler);
