@@ -15,7 +15,7 @@ plugins {
 
 android {
     namespace = "com.ersanak.huzurvakti.wear"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
