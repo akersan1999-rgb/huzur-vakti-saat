@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,9 +24,18 @@ jobs:
       - name: Flutter pub get
         run: flutter pub get
       - name: Wear OS Release APK Derle
-        run: flutter build apk --release --target-platform android-arm,android-arm64
-      - name: Saat APK Yukle
+        run: |
+          flutter build apk --release --target-platform android-arm,android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/huzur-vakti-saat.apk
+      - name: Saat APK Yukle (Artifact)
         uses: actions/upload-artifact@v4
         with:
           name: huzur-vakti-saat-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/huzur-vakti-saat.apk
+      - name: GitHub Releases (Otomatik Indirme Linki)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Huzur Vakti Saat Son Surum
+          make_latest: true
+          files: build/app/outputs/flutter-apk/huzur-vakti-saat.apk
